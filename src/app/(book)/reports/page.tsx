@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import {
+  Badge,
   Card,
   Empty,
   Page,
@@ -12,8 +13,15 @@ import {
   secondaryButtonClass,
 } from "@/components/ui";
 import { requireSession } from "@/lib/auth";
-import { summariseDailyExpenses } from "@/lib/data/daily-expenses";
-import { listReconciliations } from "@/lib/data/reconciliations";
+import {
+  listDailyExpensesInRange,
+  summariseDailyExpenses,
+  type DailyExpenseRow,
+} from "@/lib/data/daily-expenses";
+import {
+  listReconciliations,
+  type ReconciliationRecord,
+} from "@/lib/data/reconciliations";
 import {
   addDaysISO,
   formatMonth,
@@ -32,6 +40,12 @@ type PageProps = {
   searchParams: Promise<{ month?: string }>;
 };
 
+type DayBlock = {
+  date: string;
+  record: ReconciliationRecord | null;
+  expenses: DailyExpenseRow[];
+};
+
 export default async function ReportsPage({ searchParams }: PageProps) {
   await requireSession();
 
@@ -41,19 +55,44 @@ export default async function ReportsPage({ searchParams }: PageProps) {
     ? (month as string)
     : currentMonth;
 
-  const records = await listReconciliations(400);
+  const from = startOfMonthISO(`${monthKey}-01`);
+  const to = addDaysISO(`${nextMonthKey(monthKey)}-01`, -1);
+  const next = monthKey === currentMonth ? null : nextMonthKey(monthKey);
+
+  const [records, byCategory, expenses] = await Promise.all([
+    listReconciliations(400),
+    summariseDailyExpenses(from, to),
+    listDailyExpensesInRange(from, to),
+  ]);
+
   const days = records.filter(
     (record) => record.businessDate.slice(0, 7) === monthKey,
   );
   const latest = days[0] ?? null;
   const monthSales = days.reduce((sum, day) => sum + day.salesPaise, 0);
-  const monthExpenses = days.reduce((sum, day) => sum + day.expensesPaise, 0);
-  const next = monthKey === currentMonth ? null : nextMonthKey(monthKey);
-  const byCategory = await summariseDailyExpenses(
-    startOfMonthISO(`${monthKey}-01`),
-    addDaysISO(`${nextMonthKey(monthKey)}-01`, -1),
+  const monthExpenses = byCategory.reduce(
+    (sum, row) => sum + row.totalPaise,
+    0,
   );
   const biggestCategory = byCategory[0]?.totalPaise ?? 0;
+
+  const expensesByDate = new Map<string, DailyExpenseRow[]>();
+  for (const expense of expenses) {
+    const list = expensesByDate.get(expense.businessDate) ?? [];
+    list.push(expense);
+    expensesByDate.set(expense.businessDate, list);
+  }
+
+  const recordByDate = new Map(days.map((day) => [day.businessDate, day]));
+  const dates = [...new Set([...recordByDate.keys(), ...expensesByDate.keys()])]
+    .sort()
+    .reverse();
+
+  const blocks: DayBlock[] = dates.map((date) => ({
+    date,
+    record: recordByDate.get(date) ?? null,
+    expenses: expensesByDate.get(date) ?? [],
+  }));
 
   return (
     <Page wide>
@@ -86,24 +125,21 @@ export default async function ReportsPage({ searchParams }: PageProps) {
       <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <Stat
-            label="Days saved"
-            value={String(days.length)}
-            hint={days.length === 1 ? "one day" : "days in this month"}
-            size="lg"
-          />
-        </Card>
-        <Card>
-          <Stat
-            label="Latest closing drawer"
-            value={latest ? formatPaise(latest.closingDrawerPaise) : "—"}
-            size="lg"
-          />
-        </Card>
-        <Card>
-          <Stat
             label="Sales this month"
             value={formatPaise(monthSales)}
-            hint={`expenses ${formatPaise(monthExpenses)}`}
+            hint={`${days.length} ${days.length === 1 ? "day" : "days"} saved`}
+            size="lg"
+          />
+        </Card>
+        <Card>
+          <Stat
+            label="Expenses this month"
+            value={formatPaise(monthExpenses)}
+            hint={
+              byCategory.length > 0
+                ? `biggest ${byCategory[0].categoryName}`
+                : "nothing yet"
+            }
             size="lg"
           />
         </Card>
@@ -111,84 +147,134 @@ export default async function ReportsPage({ searchParams }: PageProps) {
           <Stat
             label="Latest CIH3"
             value={latest ? formatPaise(latest.cih3Paise) : "—"}
+            hint={latest ? formatShortDate(latest.businessDate) : "no day saved"}
             tone="amber"
-            hint="Total cash in hand"
+            size="lg"
+          />
+        </Card>
+        <Card>
+          <Stat
+            label="Latest closing drawer"
+            value={latest ? formatPaise(latest.closingDrawerPaise) : "—"}
+            hint="counted at close"
             size="lg"
           />
         </Card>
       </div>
 
-      <Card className="mt-5">
-        <SectionTitle right={formatPaise(monthExpenses)}>
-          Expenses by category
-        </SectionTitle>
+      <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_1.1fr]">
+        <Card>
+          <SectionTitle right={formatPaise(monthExpenses)}>
+            Expenses by category
+          </SectionTitle>
 
-        {byCategory.length === 0 ? (
-          <p className="py-4 text-sm text-muted">
-            No expenses entered in this month.
-          </p>
-        ) : (
-          <div className="mt-2">
-            {byCategory.map((row) => (
-              <div
-                key={row.categoryName}
-                className="border-b border-line/60 py-2.5 last:border-b-0"
-              >
-                <div className="flex items-baseline justify-between gap-3">
-                  <p className="min-w-0 truncate text-sm">{row.categoryName}</p>
-                  <p className="shrink-0 text-sm tabular-nums">
-                    {formatPaise(row.totalPaise)}
-                  </p>
+          {byCategory.length === 0 ? (
+            <p className="py-4 text-sm text-muted">
+              No expenses entered in this month.
+            </p>
+          ) : (
+            <div className="mt-2">
+              {byCategory.map((row) => (
+                <div
+                  key={row.categoryName}
+                  className="border-b border-line/60 py-2.5 last:border-b-0"
+                >
+                  <div className="flex items-baseline justify-between gap-3">
+                    <p className="min-w-0 truncate text-sm">
+                      {row.categoryName}
+                    </p>
+                    <p className="shrink-0 text-sm tabular-nums">
+                      {formatPaise(row.totalPaise)}
+                    </p>
+                  </div>
+                  <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-ink/5">
+                    <div
+                      className="h-full rounded-full bg-amber"
+                      style={{
+                        width: `${Math.max(
+                          4,
+                          Math.round((row.totalPaise / biggestCategory) * 100),
+                        )}%`,
+                      }}
+                    />
+                  </div>
                 </div>
-                <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-ink/5">
+              ))}
+            </div>
+          )}
+        </Card>
+
+        <Card>
+          <SectionTitle right="Newest first">Daily drawer</SectionTitle>
+
+          {blocks.length === 0 ? (
+            <div className="mt-4">
+              <Empty
+                title="Nothing in this month"
+                description="Save a day or add an expense and it will appear here."
+              />
+            </div>
+          ) : (
+            <div className="mt-2">
+              {blocks.map((block) => {
+                const dayExpenses = block.expenses.reduce(
+                  (sum, expense) => sum + expense.amountPaise,
+                  0,
+                );
+                const dayTotal =
+                  block.record?.expensesPaise ?? dayExpenses;
+
+                return (
                   <div
-                    className="h-full rounded-full bg-amber"
-                    style={{
-                      width: `${Math.max(
-                        4,
-                        Math.round((row.totalPaise / biggestCategory) * 100),
-                      )}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </Card>
+                    key={block.date}
+                    className="border-b border-line/60 py-2.5 last:border-b-0"
+                  >
+                    <RowLink href={`/close/${block.date}`}>
+                      <div className="min-w-0">
+                        <p className="flex items-center gap-1.5 text-sm font-medium">
+                          {formatShortDate(block.date)}
+                          {block.record ? null : <Badge>Not closed</Badge>}
+                        </p>
+                        <p className="mt-0.5 truncate text-xs text-muted">
+                          {block.record
+                            ? `Closing ${formatPaise(
+                                block.record.closingDrawerPaise,
+                              )} · CIH3 ${formatPaise(block.record.cih3Paise)}`
+                            : "Nothing saved for this day"}
+                          {dayTotal > 0
+                            ? ` · expenses ${formatPaise(dayTotal)}`
+                            : ""}
+                        </p>
+                      </div>
+                      <p className="shrink-0 text-[16px] tabular-nums">
+                        {block.record ? formatPaise(block.record.salesPaise) : "—"}
+                      </p>
+                    </RowLink>
 
-      <Card className="mt-5">
-        <SectionTitle right="Newest first">Daily drawer</SectionTitle>
-
-        {days.length === 0 ? (
-          <div className="mt-4">
-            <Empty
-              title="No days in this month"
-              description="Save a day and it will appear here."
-            />
-          </div>
-        ) : (
-          <div className="mt-2">
-            {days.map((day) => (
-              <RowLink key={day.id} href={`/close/${day.businessDate}`}>
-                <div className="min-w-0">
-                  <p className="text-sm font-medium">
-                    {formatShortDate(day.businessDate)}
-                  </p>
-                  <p className="mt-0.5 truncate text-xs text-muted">
-                    Closing {formatPaise(day.closingDrawerPaise)} · CIH3{" "}
-                    {formatPaise(day.cih3Paise)} · expenses{" "}
-                    {formatPaise(day.expensesPaise)}
-                  </p>
-                </div>
-                <p className="shrink-0 text-[17px] tabular-nums">
-                  {formatPaise(day.salesPaise)}
-                </p>
-              </RowLink>
-            ))}
-          </div>
-        )}
-      </Card>
+                    {block.expenses.length > 0 ? (
+                      <ul className="mt-1.5 space-y-1 pl-3">
+                        {block.expenses.map((expense) => (
+                          <li
+                            key={expense.id}
+                            className="flex items-baseline justify-between gap-3 text-[12px] text-muted"
+                          >
+                            <span className="min-w-0 truncate">
+                              {expense.categoryName}
+                            </span>
+                            <span className="shrink-0 tabular-nums">
+                              {formatPaise(expense.amountPaise)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+      </div>
     </Page>
   );
 }
