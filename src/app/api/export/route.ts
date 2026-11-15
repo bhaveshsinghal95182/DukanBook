@@ -1,6 +1,6 @@
 import { getSession } from "@/lib/auth";
 import { listCashMovements } from "@/lib/data/accounts";
-import { listExpenses } from "@/lib/data/expenses";
+import { listAllDailyExpenses } from "@/lib/data/daily-expenses";
 import { listReconciliations } from "@/lib/data/reconciliations";
 import { formatPaisePlain } from "@/lib/money";
 
@@ -53,29 +53,15 @@ export async function GET(request: Request): Promise<Response> {
   const type = new URL(request.url).searchParams.get("type") ?? "days";
 
   if (type === "expenses") {
-    const expenses = await listExpenses({ includeVoided: true, limit: 5000 });
+    const expenses = await listAllDailyExpenses({ includeVoided: true });
     const body = toCsv(
-      [
-        "expense_date",
-        "category",
-        "amount",
-        "payment_source",
-        "status",
-        "paid_on",
-        "description",
-        "voided",
-        "void_reason",
-      ],
+      ["business_date", "category", "amount", "description", "voided"],
       expenses.map((expense) => [
-        expense.expenseDate,
+        expense.businessDate,
         expense.categoryName,
         formatPaisePlain(expense.amountPaise),
-        expense.paymentSource,
-        expense.status,
-        expense.paidOn,
         expense.description,
         expense.voidedAt ? "yes" : "no",
-        expense.voidReason,
       ]),
     );
     return csvResponse("dukanbook-expenses.csv", body);

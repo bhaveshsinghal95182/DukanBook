@@ -6,6 +6,7 @@ import {
   addDailyExpenseAction,
   removeDailyExpenseAction,
 } from "@/app/finance-actions";
+import { CategoryField } from "@/components/category-field";
 import {
   Card,
   Field,
@@ -15,6 +16,7 @@ import {
   primaryButtonClass,
 } from "@/components/ui";
 import type { DailyExpenseRow } from "@/lib/data/daily-expenses";
+import type { CategoryRow } from "@/lib/data/expenses";
 import { IDLE_FORM_STATE, type FormState } from "@/lib/forms";
 import { formatPaise } from "@/lib/money";
 
@@ -24,16 +26,22 @@ import { formatPaise } from "@/lib/money";
  * form's hidden field and adding or removing an expense posts on its own
  * without saving the drawer.
  */
-export function DayExpenses({ expenses }: { expenses: DailyExpenseRow[] }) {
+export function DayExpenses({
+  expenses,
+  categories,
+}: {
+  expenses: DailyExpenseRow[];
+  categories: CategoryRow[];
+}) {
   const [amount, setAmount] = useState("");
-  const [description, setDescription] = useState("");
+  const [formKey, setFormKey] = useState(0);
 
   const [state, addAction, addPending] = useActionState(
     async (previous: FormState, formData: FormData) => {
       const result = await addDailyExpenseAction(previous, formData);
       if (result.status === "success") {
         setAmount("");
-        setDescription("");
+        setFormKey((key) => key + 1);
       }
       return result;
     },
@@ -59,7 +67,9 @@ export function DayExpenses({ expenses }: { expenses: DailyExpenseRow[] }) {
     <Card>
       <SectionTitle right={formatPaise(total)}>Expenses</SectionTitle>
       <p className="mt-2 text-[13px] leading-relaxed text-muted">
-        What was spent on this day. Each entry is saved as soon as you add it.
+        What was spent on this day. Type a category and the list narrows; a
+        new name is saved as a category. Each entry is saved as soon as you
+        add it.
       </p>
 
       {expenses.length === 0 ? (
@@ -73,9 +83,14 @@ export function DayExpenses({ expenses }: { expenses: DailyExpenseRow[] }) {
               key={expense.id}
               className="flex items-baseline justify-between gap-3 border-b border-line/60 py-2 last:border-b-0"
             >
-              <p className="min-w-0 truncate text-sm">
-                {expense.description || "Expense"}
-              </p>
+              <div className="min-w-0">
+                <p className="truncate text-sm">{expense.categoryName}</p>
+                {expense.description && expense.description !== expense.categoryName ? (
+                  <p className="mt-0.5 truncate text-xs text-muted">
+                    {expense.description}
+                  </p>
+                ) : null}
+              </div>
               <div className="flex shrink-0 items-baseline gap-3">
                 <span className="tabular-nums">
                   {formatPaise(expense.amountPaise)}
@@ -84,7 +99,7 @@ export function DayExpenses({ expenses }: { expenses: DailyExpenseRow[] }) {
                   type="button"
                   onClick={() => remove(expense.id)}
                   disabled={removingId === expense.id}
-                  aria-label={`Remove ${expense.description || "expense"}`}
+                  aria-label={`Remove ${expense.categoryName}`}
                   className="text-[11px] text-muted underline underline-offset-2 hover:text-ink disabled:opacity-50"
                 >
                   Remove
@@ -101,7 +116,7 @@ export function DayExpenses({ expenses }: { expenses: DailyExpenseRow[] }) {
         </div>
       )}
 
-      <div className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-[10rem_1fr_auto] sm:items-end">
+      <div className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-[9rem_1fr_auto] sm:items-end">
         <Field label="Amount (₹)" htmlFor="expenseAmount">
           <input
             id="expenseAmount"
@@ -113,17 +128,13 @@ export function DayExpenses({ expenses }: { expenses: DailyExpenseRow[] }) {
             className={inputClass}
           />
         </Field>
-        <Field label="What for" htmlFor="expenseDescription">
-          <input
-            id="expenseDescription"
-            name="description"
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            maxLength={500}
-            placeholder="Milk, electricity, labour…"
-            className={inputClass}
-          />
-        </Field>
+        <CategoryField
+          key={formKey}
+          categories={categories}
+          id="expenseCategory"
+          listId="day-expense-categories"
+          hint="Pick one or type a new name. A new name is saved for next time."
+        />
         <button
           type="submit"
           formAction={addAction}

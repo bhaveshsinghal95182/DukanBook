@@ -6,6 +6,7 @@ import { CloseForm } from "@/components/close-form";
 import { Page, PageHeader, secondaryButtonClass } from "@/components/ui";
 import { requireSession } from "@/lib/auth";
 import { listDailyExpenses } from "@/lib/data/daily-expenses";
+import { listCategories } from "@/lib/data/expenses";
 import {
   getPreviousCih3Paise,
   getReconciliation,
@@ -36,10 +37,11 @@ export default async function CloseDayPage({ params }: PageParams) {
   const today = todayISO();
   if (date > today) notFound();
 
-  const [record, expenses, previousCih3Paise] = await Promise.all([
+  const [record, expenses, previousCih3Paise, categories] = await Promise.all([
     getReconciliation(date),
     listDailyExpenses(date),
     getPreviousCih3Paise(date),
+    listCategories(),
   ]);
 
   const previous = addDaysISO(date, -1);
@@ -85,6 +87,7 @@ export default async function CloseDayPage({ params }: PageParams) {
         isToday={isToday}
         expenses={expenses}
         previousCih3Paise={previousCih3Paise}
+        categories={categories}
       />
     </Page>
   );

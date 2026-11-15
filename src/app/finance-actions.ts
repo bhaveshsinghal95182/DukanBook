@@ -1,11 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
-
 import { DENOMINATIONS_PAISE } from "@/lib/accounting/constants";
 import { requireSession } from "@/lib/auth";
-import { isBusinessDate, todayISO } from "@/lib/dates";
+import { isBusinessDate } from "@/lib/dates";
 import {
   formError,
   formSuccess,
@@ -29,11 +27,8 @@ import {
 } from "@/lib/data/daily-expenses";
 import {
   createCategory,
-  createExpense,
-  markExpensePaid,
   renameCategory,
   setCategoryActive,
-  voidExpense,
 } from "@/lib/data/expenses";
 import {
   saveDrawerDay,
@@ -139,82 +134,6 @@ export async function toggleCategoryAction(formData: FormData): Promise<void> {
   if (!id) return;
   await setCategoryActive(id, active);
   refreshAll();
-}
-
-/* ------------------------------------------------------------------ */
-/* Expenses                                                            */
-/* ------------------------------------------------------------------ */
-
-export async function createExpenseAction(
-  _previous: FormState,
-  formData: FormData,
-): Promise<FormState> {
-  await requireSession();
-
-  const amount = readPaise(formData, "amount", "the expense amount");
-  if (!amount.ok) return formError(amount.error);
-  if (amount.paise === 0) return formError("The amount must be more than zero.");
-
-  const categoryName = readText(formData, "categoryName", 60);
-  if (!categoryName) return formError("Pick or type a category.");
-
-  const expenseDate = readDate(formData, "expenseDate");
-  if (!expenseDate || !isBusinessDate(expenseDate)) {
-    return formError("Pick a valid expense date, today or earlier.");
-  }
-
-  const status =
-    String(formData.get("status") ?? "paid") === "unpaid" ? "unpaid" : "paid";
-  const paidOn = status === "paid" ? readDate(formData, "paidOn") || expenseDate : undefined;
-  if (paidOn && !isBusinessDate(paidOn)) {
-    return formError("The paid date cannot be in the future.");
-  }
-
-  const result = await createExpense({
-    expenseDate,
-    categoryName,
-    amountPaise: amount.paise,
-    description: readText(formData, "description", 500),
-    paymentSource: readPaymentSource(formData),
-    status,
-    paidOn,
-    clientRequestId: readClientRequestId(formData),
-  });
-
-  if (!result.ok) return formError(result.error);
-  refreshAll();
-  redirect("/expenses");
-}
-
-export async function markExpensePaidAction(
-  _previous: FormState,
-  formData: FormData,
-): Promise<FormState> {
-  await requireSession();
-  const id = readText(formData, "id", 64);
-  const paidOn = readDate(formData, "paidOn") || todayISO();
-  if (!id) return formError("That expense is missing.");
-  if (!isBusinessDate(paidOn)) return formError("Pick a valid paid date.");
-
-  const result = await markExpensePaid(id, paidOn);
-  refreshAll();
-  return toFormState(result);
-}
-
-export async function voidExpenseAction(
-  _previous: FormState,
-  formData: FormData,
-): Promise<FormState> {
-  await requireSession();
-  const id = readText(formData, "id", 64);
-  const reason = readText(formData, "reason", 500);
-  if (!id) return formError("That expense is missing.");
-  if (!reason) return formError("Say why this expense is being voided.");
-
-  const result = await voidExpense(id, reason);
-  if (!result.ok) return formError(result.error);
-  refreshAll();
-  redirect("/expenses");
 }
 
 /* ------------------------------------------------------------------ */
@@ -515,9 +434,13 @@ export async function addDailyExpenseAction(
   const amount = readPaise(formData, "amount", "the expense amount");
   if (!amount.ok) return formError(amount.error);
 
+  const categoryName = readText(formData, "categoryName", 60);
+  if (!categoryName) return formError("Pick a category or type a new one.");
+
   const result = await addDailyExpense({
     date,
     amountPaise: amount.paise,
+    categoryName,
     description: readText(formData, "description", 500),
   });
 

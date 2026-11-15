@@ -20,6 +20,7 @@ import {
   type Paise,
 } from "@/lib/accounting";
 import type { DailyExpenseRow } from "@/lib/data/daily-expenses";
+import type { CategoryRow } from "@/lib/data/expenses";
 import type { ReconciliationRecord } from "@/lib/data/reconciliations";
 import { IDLE_FORM_STATE } from "@/lib/forms";
 import { formatPaise, parseRupeeInput } from "@/lib/money";
@@ -34,12 +35,14 @@ export function CloseForm({
   isToday,
   expenses,
   previousCih3Paise,
+  categories,
 }: {
   date: string;
   record: ReconciliationRecord | null;
   isToday: boolean;
   expenses: DailyExpenseRow[];
   previousCih3Paise: Paise;
+  categories: CategoryRow[];
 }) {
   const [state, formAction, pending] = useActionState(
     saveDrawerDayAction,
@@ -108,7 +111,7 @@ export function CloseForm({
         </div>
       </Card>
 
-      <DayExpenses expenses={expenses} />
+      <DayExpenses expenses={expenses} categories={categories} />
 
       <Card>
         <SectionTitle right="CIH3 = CIH1 + CIH2">Cash in hand</SectionTitle>

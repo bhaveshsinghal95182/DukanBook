@@ -12,13 +12,16 @@ import {
   secondaryButtonClass,
 } from "@/components/ui";
 import { requireSession } from "@/lib/auth";
+import { summariseDailyExpenses } from "@/lib/data/daily-expenses";
 import { listReconciliations } from "@/lib/data/reconciliations";
 import {
+  addDaysISO,
   formatMonth,
   formatShortDate,
   monthKeyOf,
   nextMonthKey,
   previousMonthKey,
+  startOfMonthISO,
   todayISO,
 } from "@/lib/dates";
 import { formatPaise } from "@/lib/money";
@@ -46,6 +49,11 @@ export default async function ReportsPage({ searchParams }: PageProps) {
   const monthSales = days.reduce((sum, day) => sum + day.salesPaise, 0);
   const monthExpenses = days.reduce((sum, day) => sum + day.expensesPaise, 0);
   const next = monthKey === currentMonth ? null : nextMonthKey(monthKey);
+  const byCategory = await summariseDailyExpenses(
+    startOfMonthISO(`${monthKey}-01`),
+    addDaysISO(`${nextMonthKey(monthKey)}-01`, -1),
+  );
+  const biggestCategory = byCategory[0]?.totalPaise ?? 0;
 
   return (
     <Page wide>
@@ -109,6 +117,45 @@ export default async function ReportsPage({ searchParams }: PageProps) {
           />
         </Card>
       </div>
+
+      <Card className="mt-5">
+        <SectionTitle right={formatPaise(monthExpenses)}>
+          Expenses by category
+        </SectionTitle>
+
+        {byCategory.length === 0 ? (
+          <p className="py-4 text-sm text-muted">
+            No expenses entered in this month.
+          </p>
+        ) : (
+          <div className="mt-2">
+            {byCategory.map((row) => (
+              <div
+                key={row.categoryName}
+                className="border-b border-line/60 py-2.5 last:border-b-0"
+              >
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="min-w-0 truncate text-sm">{row.categoryName}</p>
+                  <p className="shrink-0 text-sm tabular-nums">
+                    {formatPaise(row.totalPaise)}
+                  </p>
+                </div>
+                <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-ink/5">
+                  <div
+                    className="h-full rounded-full bg-amber"
+                    style={{
+                      width: `${Math.max(
+                        4,
+                        Math.round((row.totalPaise / biggestCategory) * 100),
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
 
       <Card className="mt-5">
         <SectionTitle right="Newest first">Daily drawer</SectionTitle>
