@@ -11,7 +11,8 @@ export function CategoryField({
   id = "categoryName",
   listId = "expense-categories",
   label = "Category",
-  hint = "Pick one or type a new name. A new name is saved for next time.",
+  hint,
+  required = true,
 }: {
   categories: CategoryRow[];
   defaultValue?: string;
@@ -19,6 +20,7 @@ export function CategoryField({
   listId?: string;
   label?: string;
   hint?: string;
+  required?: boolean;
 }) {
   return (
     <Field label={label} htmlFor={id} hint={hint}>
@@ -27,7 +29,7 @@ export function CategoryField({
         name="categoryName"
         list={listId}
         defaultValue={defaultValue}
-        required
+        required={required}
         autoComplete="off"
         placeholder="Kiryana Purchase"
         className={inputClass}

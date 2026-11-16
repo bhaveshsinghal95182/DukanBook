@@ -67,9 +67,8 @@ export function DayExpenses({
     <Card>
       <SectionTitle right={formatPaise(total)}>Expenses</SectionTitle>
       <p className="mt-2 text-[13px] leading-relaxed text-muted">
-        What was spent on this day. Type a category and the list narrows; a
-        new name is saved as a category. Each entry is saved as soon as you
-        add it.
+        What was spent on this day. Type a category and the list narrows; a new
+        name is saved as a category. Each entry is saved as soon as you add it.
       </p>
 
       {expenses.length === 0 ? (
@@ -85,7 +84,8 @@ export function DayExpenses({
             >
               <div className="min-w-0">
                 <p className="truncate text-sm">{expense.categoryName}</p>
-                {expense.description && expense.description !== expense.categoryName ? (
+                {expense.description &&
+                expense.description !== expense.categoryName ? (
                   <p className="mt-0.5 truncate text-xs text-muted">
                     {expense.description}
                   </p>
@@ -133,7 +133,7 @@ export function DayExpenses({
           categories={categories}
           id="expenseCategory"
           listId="day-expense-categories"
-          hint="Pick one or type a new name. A new name is saved for next time."
+          required={false}
         />
         <button
           type="submit"
