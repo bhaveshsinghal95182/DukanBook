@@ -16,11 +16,6 @@ const items: NavItem[] = [
     label: "Close",
     active: (p) => p.startsWith("/close"),
   },
-  {
-    href: "/vendors",
-    label: "Vendors",
-    active: (p) => p.startsWith("/vendors"),
-  },
   { href: "/cash", label: "Cash", active: (p) => p.startsWith("/cash") },
   {
     href: "/reports",
@@ -65,7 +60,7 @@ export function NavLinks() {
 export function MobileNav() {
   const pathname = usePathname();
   const mobileItems = items.filter((item) =>
-    ["/", "/close", "/cash", "/reports", "/vendors"].includes(item.href),
+    ["/", "/close", "/cash", "/reports"].includes(item.href),
   );
 
   return (

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { logoutAction } from "@/app/actions";
+import { Pagination } from "@/components/pagination";
 import {
   AddCategoryForm,
   CategoryRowEditor,
@@ -18,17 +19,37 @@ import { listAudit } from "@/lib/data/audit";
 import { listCategories } from "@/lib/data/expenses";
 import { getAccountingSettings } from "@/lib/data/settings";
 import { formatDateTime } from "@/lib/dates";
+import {
+  offsetFor,
+  pageCountFor,
+  pageFromParam,
+  pageHref,
+} from "@/lib/pagination";
 
 export const metadata: Metadata = { title: "Settings" };
 
-export default async function SettingsPage() {
+const AUDIT_PAGE_SIZE = 20;
+
+type PageProps = {
+  searchParams: Promise<{ auditPage?: string }>;
+};
+
+export default async function SettingsPage({ searchParams }: PageProps) {
   await requireSession();
 
-  const [settings, categories, audit] = await Promise.all([
+  const { auditPage } = await searchParams;
+  const [settings, categories, auditHead] = await Promise.all([
     getAccountingSettings(),
     listCategories(true),
-    listAudit(60),
+    listAudit({ limit: 1 }),
   ]);
+
+  const auditPageCount = pageCountFor(auditHead.total, AUDIT_PAGE_SIZE);
+  const page = pageFromParam(auditPage, auditHead.total, AUDIT_PAGE_SIZE);
+  const audit = await listAudit({
+    limit: AUDIT_PAGE_SIZE,
+    offset: offsetFor(page, AUDIT_PAGE_SIZE),
+  });
 
   return (
     <Page>
@@ -84,11 +105,11 @@ export default async function SettingsPage() {
             is ever hard-deleted.
           </p>
 
-          {audit.length === 0 ? (
+          {audit.entries.length === 0 ? (
             <p className="mt-4 text-sm text-muted">Nothing recorded yet.</p>
           ) : (
             <div className="mt-4 space-y-2.5">
-              {audit.map((entry) => (
+              {audit.entries.map((entry) => (
                 <div
                   key={entry.id}
                   className="flex items-baseline justify-between gap-4 border-b border-line/60 pb-2 text-[13px] last:border-b-0"
@@ -111,6 +132,22 @@ export default async function SettingsPage() {
               ))}
             </div>
           )}
+
+          <Pagination
+            page={page}
+            pageCount={auditPageCount}
+            totalLabel={`${audit.total} ${audit.total === 1 ? "entry" : "entries"}`}
+            previousHref={
+              page > 1
+                ? pageHref("/settings", page - 1, "auditPage")
+                : null
+            }
+            nextHref={
+              page < auditPageCount
+                ? pageHref("/settings", page + 1, "auditPage")
+                : null
+            }
+          />
         </Card>
 
         <Card>
@@ -121,9 +158,6 @@ export default async function SettingsPage() {
             </a>
             <a href="/api/export?type=expenses" className={secondaryButtonClass}>
               Download expenses CSV
-            </a>
-            <a href="/api/export?type=ledger" className={secondaryButtonClass}>
-              Download ledger CSV
             </a>
             <form action={logoutAction}>
               <button

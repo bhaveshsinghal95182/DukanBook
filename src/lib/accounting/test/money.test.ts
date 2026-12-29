@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { dbToPaise, formatPaise, parseRupeeInput, paiseToDb, sanitizeAmountInput } from "../../money";
+import {
+  dbToPaise,
+  formatPaise,
+  parseRupeeInput,
+  paiseToDb,
+} from "../../money";
 
 test("parseRupeeInput: rupees to paise", () => {
   assert.equal(parseRupeeInput("1150"), 115000);
@@ -37,11 +42,4 @@ test("formatPaise: Indian grouping, paise only when present", () => {
   assert.equal(formatPaise(0), "₹0");
   assert.equal(formatPaise(-65000), "-₹650");
   assert.equal(formatPaise(10000000), "₹1,00,000");
-});
-
-test("sanitizeAmountInput: one dot, two decimals", () => {
-  assert.equal(sanitizeAmountInput("1.2.3"), "1.23");
-  assert.equal(sanitizeAmountInput("₹1,5a0"), "150");
-  assert.equal(sanitizeAmountInput("12.345"), "12.34");
-  assert.equal(sanitizeAmountInput(""), "");
 });

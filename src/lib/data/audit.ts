@@ -47,35 +47,52 @@ export interface AuditRow {
   afterData: unknown;
 }
 
-export async function listAudit(limit = 100): Promise<AuditRow[]> {
-  const rows = await query<{
-    id: number;
-    entity_type: string;
-    entity_id: string;
-    action: string;
-    reason: string;
-    actor: string;
-    created_at: Date;
-    before_data: unknown;
-    after_data: unknown;
-  }>(
-    `select id, entity_type, entity_id, action, reason, actor,
-            created_at, before_data, after_data
-     from audit_logs
-     order by id desc
-     limit $1`,
-    [limit],
-  );
+export interface AuditPage {
+  entries: AuditRow[];
+  total: number;
+}
 
-  return rows.map((row) => ({
-    id: row.id,
-    entityType: row.entity_type,
-    entityId: row.entity_id,
-    action: row.action,
-    reason: row.reason,
-    actor: row.actor,
-    createdAt: row.created_at.toISOString(),
-    beforeData: row.before_data,
-    afterData: row.after_data,
-  }));
+export async function listAudit(options: {
+  limit?: number;
+  offset?: number;
+} = {}): Promise<AuditPage> {
+  const limit = Number.isInteger(options.limit) ? Math.max(1, options.limit!) : 20;
+  const offset = Number.isInteger(options.offset) ? Math.max(0, options.offset!) : 0;
+
+  const [rows, totalRows] = await Promise.all([
+    query<{
+      id: number;
+      entity_type: string;
+      entity_id: string;
+      action: string;
+      reason: string;
+      actor: string;
+      created_at: Date;
+      before_data: unknown;
+      after_data: unknown;
+    }>(
+      `select id, entity_type, entity_id, action, reason, actor,
+              created_at, before_data, after_data
+       from audit_logs
+       order by id desc
+       limit $1 offset $2`,
+      [limit, offset],
+    ),
+    query<{ count: string }>(`select count(*) as count from audit_logs`),
+  ]);
+
+  return {
+    entries: rows.map((row) => ({
+      id: row.id,
+      entityType: row.entity_type,
+      entityId: row.entity_id,
+      action: row.action,
+      reason: row.reason,
+      actor: row.actor,
+      createdAt: row.created_at.toISOString(),
+      beforeData: row.before_data,
+      afterData: row.after_data,
+    })),
+    total: Number(totalRows[0]?.count ?? 0),
+  };
 }

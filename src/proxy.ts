@@ -16,7 +16,7 @@ export function proxy(request: NextRequest) {
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}`,
     // Inline style attributes are used by the UI (for example the
-    // segmented control's grid), so styles cannot be nonce-only.
+    // category bars on the report), so styles cannot be nonce-only.
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' blob: data:",
     "font-src 'self'",

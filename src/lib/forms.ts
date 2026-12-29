@@ -1,6 +1,5 @@
-import type { PaymentSource } from "@/lib/accounting";
 import { isISODate } from "@/lib/dates";
-import { makeId, parseRupeeInput, type Paise } from "@/lib/money";
+import { parseRupeeInput, type Paise } from "@/lib/money";
 
 /**
  * Shared shape for every form that reports back to a client component.
@@ -73,33 +72,4 @@ export function readText(
 export function readDate(formData: FormData, key: string): string {
   const raw = String(formData.get(key) ?? "").trim();
   return isISODate(raw) ? raw : "";
-}
-
-export function readPaymentSource(
-  formData: FormData,
-  key = "paymentSource",
-): PaymentSource {
-  return String(formData.get(key) ?? "") === "cih" ? "cih" : "drawer";
-}
-
-export function readQuantity(formData: FormData, key: string): number {
-  const raw = String(formData.get(key) ?? "").trim();
-  if (!raw) return 0;
-  const value = Number(raw);
-  if (!Number.isInteger(value) || value < 0 || value > 100_000) return 0;
-  return value;
-}
-
-/**
- * The browser sends a UUID generated on mount so a double tap cannot
- * post the same financial record twice. Without JavaScript the field is
- * empty and the server generates one instead.
- */
-export function readClientRequestId(formData: FormData): string {
-  const raw = String(formData.get("clientRequestId") ?? "").trim();
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-    raw,
-  )
-    ? raw
-    : makeId();
 }

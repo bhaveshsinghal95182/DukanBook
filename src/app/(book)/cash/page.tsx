@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { Pagination } from "@/components/pagination";
 import {
   Card,
   Empty,
@@ -13,18 +14,41 @@ import {
   secondaryButtonClass,
 } from "@/components/ui";
 import { requireSession } from "@/lib/auth";
-import { listReconciliations } from "@/lib/data/reconciliations";
+import { countDayRecords, listDayRecords } from "@/lib/data/days";
 import { formatShortDate, todayISO } from "@/lib/dates";
 import { formatPaise } from "@/lib/money";
+import {
+  offsetFor,
+  pageCountFor,
+  pageFromParam,
+  pageHref,
+} from "@/lib/pagination";
 
 export const metadata: Metadata = { title: "Cash" };
 
-export default async function CashPage() {
+const PAGE_SIZE = 20;
+
+type PageProps = {
+  searchParams: Promise<{ page?: string }>;
+};
+
+export default async function CashPage({ searchParams }: PageProps) {
   await requireSession();
 
+  const { page: pageParam } = await searchParams;
+  const total = await countDayRecords();
+  const page = pageFromParam(pageParam, total, PAGE_SIZE);
+  const pageCount = pageCountFor(total, PAGE_SIZE);
+
+  const [latestRows, records] = await Promise.all([
+    listDayRecords({ limit: 1 }),
+    listDayRecords({
+      limit: PAGE_SIZE,
+      offset: offsetFor(page, PAGE_SIZE),
+    }),
+  ]);
+  const latest = latestRows[0] ?? null;
   const today = todayISO();
-  const records = await listReconciliations(30);
-  const latest = records[0] ?? null;
 
   return (
     <Page wide>
@@ -129,6 +153,14 @@ export default async function CashPage() {
                 </RowLink>
               ))}
             </div>
+
+            <Pagination
+              page={page}
+              pageCount={pageCount}
+              totalLabel={`${total} ${total === 1 ? "day" : "days"}`}
+              previousHref={page > 1 ? pageHref("/cash", page - 1) : null}
+              nextHref={page < pageCount ? pageHref("/cash", page + 1) : null}
+            />
           </section>
         </>
       )}

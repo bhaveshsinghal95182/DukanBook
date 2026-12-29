@@ -12,16 +12,19 @@ import {
   Stat,
   secondaryButtonClass,
 } from "@/components/ui";
+import { Pagination } from "@/components/pagination";
+import {
+  CihTrendChart,
+  DailySalesChart,
+  type DayChartPoint,
+} from "@/components/charts";
 import { requireSession } from "@/lib/auth";
 import {
   listDailyExpensesInRange,
   summariseDailyExpenses,
   type DailyExpenseRow,
 } from "@/lib/data/daily-expenses";
-import {
-  listReconciliations,
-  type ReconciliationRecord,
-} from "@/lib/data/reconciliations";
+import { listDayRecordsInRange, type DayRecord } from "@/lib/data/days";
 import {
   addDaysISO,
   formatMonth,
@@ -33,23 +36,31 @@ import {
   todayISO,
 } from "@/lib/dates";
 import { formatPaise } from "@/lib/money";
+import {
+  offsetFor,
+  pageCountFor,
+  pageFromParam,
+  pageHref,
+} from "@/lib/pagination";
 
 export const metadata: Metadata = { title: "Reports" };
 
+const DAY_PAGE_SIZE = 10;
+
 type PageProps = {
-  searchParams: Promise<{ month?: string }>;
+  searchParams: Promise<{ month?: string; page?: string }>;
 };
 
 type DayBlock = {
   date: string;
-  record: ReconciliationRecord | null;
+  record: DayRecord | null;
   expenses: DailyExpenseRow[];
 };
 
 export default async function ReportsPage({ searchParams }: PageProps) {
   await requireSession();
 
-  const { month } = await searchParams;
+  const { month, page: pageParam } = await searchParams;
   const currentMonth = monthKeyOf(todayISO());
   const monthKey = /^[0-9]{4}-[0-9]{2}$/.test(month ?? "")
     ? (month as string)
@@ -59,15 +70,12 @@ export default async function ReportsPage({ searchParams }: PageProps) {
   const to = addDaysISO(`${nextMonthKey(monthKey)}-01`, -1);
   const next = monthKey === currentMonth ? null : nextMonthKey(monthKey);
 
-  const [records, byCategory, expenses] = await Promise.all([
-    listReconciliations(400),
+  const [days, byCategory, expenses] = await Promise.all([
+    listDayRecordsInRange(from, to),
     summariseDailyExpenses(from, to),
     listDailyExpensesInRange(from, to),
   ]);
 
-  const days = records.filter(
-    (record) => record.businessDate.slice(0, 7) === monthKey,
-  );
   const latest = days[0] ?? null;
   const monthSales = days.reduce((sum, day) => sum + day.salesPaise, 0);
   const monthExpenses = byCategory.reduce(
@@ -92,6 +100,17 @@ export default async function ReportsPage({ searchParams }: PageProps) {
     date,
     record: recordByDate.get(date) ?? null,
     expenses: expensesByDate.get(date) ?? [],
+  }));
+
+  const page = pageFromParam(pageParam, blocks.length, DAY_PAGE_SIZE);
+  const pageCount = pageCountFor(blocks.length, DAY_PAGE_SIZE);
+  const pageOffset = offsetFor(page, DAY_PAGE_SIZE);
+  const visibleBlocks = blocks.slice(pageOffset, pageOffset + DAY_PAGE_SIZE);
+
+  const chartPoints: DayChartPoint[] = [...blocks].reverse().map((block) => ({
+    date: block.date,
+    salesPaise: block.record?.salesPaise ?? null,
+    cih3Paise: block.record?.cih3Paise ?? null,
   }));
 
   return (
@@ -162,6 +181,26 @@ export default async function ReportsPage({ searchParams }: PageProps) {
         </Card>
       </div>
 
+      <div className="mt-5 grid gap-5 lg:grid-cols-[1.5fr_1fr]">
+        <Card>
+          <SectionTitle
+            right={`${days.length} ${days.length === 1 ? "day" : "days"} saved`}
+          >
+            Daily sales
+          </SectionTitle>
+          <DailySalesChart points={chartPoints} />
+        </Card>
+
+        <Card>
+          <SectionTitle
+            right={latest ? formatPaise(latest.cih3Paise) : "—"}
+          >
+            Cash in hand
+          </SectionTitle>
+          <CihTrendChart points={chartPoints} />
+        </Card>
+      </div>
+
       <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_1.1fr]">
         <Card>
           <SectionTitle right={formatPaise(monthExpenses)}>
@@ -216,7 +255,7 @@ export default async function ReportsPage({ searchParams }: PageProps) {
             </div>
           ) : (
             <div className="mt-2">
-              {blocks.map((block) => {
+              {visibleBlocks.map((block) => {
                 const dayExpenses = block.expenses.reduce(
                   (sum, expense) => sum + expense.amountPaise,
                   0,
@@ -271,6 +310,26 @@ export default async function ReportsPage({ searchParams }: PageProps) {
                   </div>
                 );
               })}
+
+              <Pagination
+                page={page}
+                pageCount={pageCount}
+                totalLabel={`${blocks.length} ${blocks.length === 1 ? "day" : "days"}`}
+                previousHref={
+                  page > 1
+                    ? pageHref("/reports", page - 1, "page", {
+                        month: monthKey,
+                      })
+                    : null
+                }
+                nextHref={
+                  page < pageCount
+                    ? pageHref("/reports", page + 1, "page", {
+                        month: monthKey,
+                      })
+                    : null
+                }
+              />
             </div>
           )}
         </Card>

@@ -8,9 +8,9 @@ import { requireSession } from "@/lib/auth";
 import { listDailyExpenses } from "@/lib/data/daily-expenses";
 import { listCategories } from "@/lib/data/expenses";
 import {
+  getDayRecord,
   getPreviousCih3Paise,
-  getReconciliation,
-} from "@/lib/data/reconciliations";
+} from "@/lib/data/days";
 import {
   addDaysISO,
   formatDate,
@@ -38,7 +38,7 @@ export default async function CloseDayPage({ params }: PageParams) {
   if (date > today) notFound();
 
   const [record, expenses, previousCih3Paise, categories] = await Promise.all([
-    getReconciliation(date),
+    getDayRecord(date),
     listDailyExpenses(date),
     getPreviousCih3Paise(date),
     listCategories(),

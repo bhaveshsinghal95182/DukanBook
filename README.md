@@ -1,9 +1,8 @@
 # DukanBook
 
-A shop finance book for a halwai business. It tracks three balances (the
-operating drawer, accumulated cash in hand, and bank/UPI), the day's expenses,
-vendor credit, and the daily cash count. Sales are derived from the drawer count,
-never typed in.
+A shop finance book for a halwai business. One sheet per business day: the
+closing drawer count, two cash-in-hand piles, and the expenses paid that day.
+Sales come out of the cash movement, never typed in.
 
 Stack: Next.js 16.4.6 (App Router, server actions), React 19.3.1, PostgreSQL via
 `pg`, Tailwind CSS 4. No ORM. Money is `numeric(14,2)` in Postgres and integer
@@ -11,107 +10,69 @@ paise in TypeScript.
 
 ## The maths
 
-Cash sales are what the drawer can prove:
+CIH3 is the total cash in hand and is always the sum of the two piles:
 
 ```
-cash sales = counted drawer − opening drawer
-           + expenses paid from the drawer
-           + vendor payments paid from the drawer
-           + transfers out (before the count)
-           − transfers in (before the count)
-           − other cash in
-           + other cash out
+CIH3 = CIH1 + CIH2
 ```
 
-Closing CIH:
+A day's sales are what the cash in hand proves:
 
 ```
-closing CIH = opening CIH
-            + transfers in (drawer → CIH)
-            − transfers out (CIH → drawer)
-            − expenses paid from CIH
-            − vendor payments paid from CIH
-            + other additions
-            − other withdrawals
+sales = CIH3 − previous CIH3 + expenses
 ```
 
-Closing bank / UPI:
+The previous CIH3 is the last saved day before this one. A first day with no
+day before it is measured against the starting cash in hand from Settings, so
+the pile that was already in the shop is not counted as that day's sales.
 
-```
-closing UPI = opening UPI + UPI sales + other additions − other withdrawals
-```
+The closing drawer is stored as the counted figure. The notes and coins that
+stay in the drawer are the unrecorded float that carries into the next day, so
+there is no opening drawer to enter. Expenses are the day's `daily_expenses`
+rows, voided ones excluded.
 
-Total sales = cash sales + UPI sales. UPI never touches physical cash.
-
-Surplus:
-
-```
-suggested surplus = closing drawer − target float
-```
-
-The float is configurable in Settings. A new day defaults to the previous day's
-float. The user chooses how much to move to CIH; a transfer is neither revenue
-nor an expense.
-
-`src/lib/accounting/README.md` explains the full engine, including the ordering
-rule for transfers made after counting.
+`src/lib/accounting/README.md` explains the engine and the negative-sales case.
 
 ## Architecture
 
 ```
 src/lib/accounting/   pure functions, integer paise, no React/Next/db
 src/lib/data/         SQL, transactions, audit rows
-src/app/*/actions.ts  auth + validation + revalidate
+src/app/              pages and server actions (auth + validation + revalidate)
 src/components/       render only; never compute money
 migrations/*.sql      versioned schema
 scripts/migrate.mjs   migration runner
 ```
 
-`cash_movements` is the ledger and the source of truth for balances. A balance is
-the opening settings plus movements up to a date. Nothing is cached.
-
-Financial changes run in a database transaction. No financial record is
-hard-deleted: a void stores a reason, writes the opposite ledger movement where
-cash was involved, and adds an audit row. Void and re-enter replaces editing a
-financial field.
-
-Any financial change dated on or before a finalized day flags that day and every
-later finalized day `needs_review`. The numbers only refresh when the user
-re-opens and saves the day again.
+Saving a day runs in a database transaction and writes an audit row. Saving the
+same date again updates that day in place. Expenses are voided rather than
+deleted, so the audit trail keeps the original amount.
 
 ## Schema
 
 | Table | Purpose |
 | --- | --- |
-| `shop_accounting_settings` | opening drawer/CIH/UPI, opening date, default float (one row) |
-| `expense_categories` | writable categories, soft-deactivate, 11 seeded |
-| `expenses` | dated, category, amount, source, paid/unpaid, void columns |
-| `vendors` | 3 seeded, soft-deactivate |
-| `vendor_purchases` | credit received; liability only, never cash |
-| `vendor_payments` | cash out plus liability reduction |
-| `vendor_payment_allocations` | FIFO or explicit purchase allocation |
-| `cash_movements` | the ledger |
-| `daily_cash_reconciliations` | one row per business date |
-| `daily_cash_denominations` | per-denomination quantities |
+| `shop_accounting_settings` | starting cash in hand and its date (one row) |
+| `expense_categories` | writable categories, soft-deactivate |
+| `daily_expenses` | dated amount, category, void column |
+| `daily_cash_reconciliations` | one row per saved day: drawer, CIH1, CIH2, notes |
 | `audit_logs` | entity, action, reason, before/after JSON |
+| `schema_migrations` | applied migration files |
 
-The old `shop` and `days` tables stay in the database and are no longer used.
+CIH3 is derived from CIH1 + CIH2 and is not a column. Migration `006_prune.sql`
+drops the old ledger, vendor and expense tables and the unused reconciliation
+columns; earlier migrations are kept so a fresh database still builds.
 
 ## Pages
 
 | Route | What it does |
 | --- | --- |
-| `/` | today's balances, sales, money out, vendors, last two weeks |
-| `/close`, `/close/[date]` | count the drawer, see the derived sales, finalize, move the surplus |
-| `/expenses` | month list, paid vs unpaid |
-| `/expenses/new` | fast entry, writable category, drawer or CIH |
-| `/expenses/[id]` | detail, mark paid, void |
-| `/vendors` | outstanding per vendor |
-| `/vendors/[id]` | ledger, credit purchase, payment, void, edit, deactivate |
-| `/cash` | three balances, transfers, other in/out, ledger |
-| `/history` | one row per closed day, grouped by month |
-| `/reports` | monthly sales, expenses, categories, vendors |
-| `/settings` | openings and float, categories, audit trail, CSV, lock |
+| `/` | today's drawer, CIH and sales, plus the last saved days |
+| `/close`, `/close/[date]` | enter the drawer, CIH1, CIH2 and the day's expenses |
+| `/cash` | latest day and a paginated list of saved days |
+| `/history` | every saved day, grouped by month and paginated |
+| `/reports` | one month of sales, expenses by category and daily rows |
+| `/settings` | starting cash, categories, audit trail, CSV, lock |
 
 ## Run locally
 
@@ -125,25 +86,22 @@ pnpm db:migrate
 pnpm dev
 ```
 
-Open http://localhost:3000. This checkout's `.env.local` is wired to the Neon
-branch `production` (see [Neon](#neon)); the PIN is whatever `APP_PIN` is set
-to there. To run against the local Docker database instead, point `DATABASE_URL`
-at `postgres://dukanbook:dukanbook@127.0.0.1:55432/dukanbook` and leave
-`DATABASE_URL_UNPOOLED` empty.
+Open http://localhost:3000. To run against the local Docker database, point
+`DATABASE_URL` at `postgres://dukanbook:dukanbook@127.0.0.1:55432/dukanbook` and
+leave `DATABASE_URL_UNPOOLED` empty.
 
 `pnpm db:migrate` is idempotent. It records applied files in `schema_migrations`
 and only runs what is new. To reset a development database:
 
 ```sh
 docker exec dukanbook-db psql -U dukanbook -d dukanbook -c \
-  "truncate cash_movements, daily_cash_denominations, daily_cash_reconciliations, \
-   vendor_payment_allocations, vendor_payments, vendor_purchases, expenses, audit_logs;"
+  "truncate daily_expenses, daily_cash_reconciliations, audit_logs;"
 ```
 
 On Neon, run the same SQL through the direct URL:
 `psql "$DATABASE_URL_UNPOOLED" -c "truncate ..."`.
 
-Then clear the opening balances in Settings.
+Then clear the starting cash in Settings.
 
 ## Commands
 
@@ -185,6 +143,9 @@ pnpm db:migrate            # applies migrations/ over the direct URL
 neon deploy                # applies the neon.ts branch policy
 ```
 
+Take a dump before a destructive migration:
+`pg_dump "$DATABASE_URL_UNPOOLED" > backup.sql`.
+
 ## Vercel
 
 The app is linked to a Vercel project. The build is the standard `next build`;
@@ -216,21 +177,19 @@ audit and the deployment settings.
 - All SQL values are bind parameters. No `dangerouslySetInnerHTML`.
 - CSV cells that start with a formula character are neutralised.
 
-
 ## Using the book
 
-- **Close the day.** Count the notes, enter UPI collected, finalize. The cash
-  sales, closing balances and surplus come out of the count and the ledger.
-- **Move the surplus.** After finalizing, the close page suggests the amount
-  above the float. Change it if you want, then move it to CIH.
-- **Record an expense.** Pick drawer or CIH. UPI is not an expense source. An
-  unpaid bill does not reduce cash until it is marked paid.
-- **Buy on credit.** Open the vendor, record the purchase. Cash does not move.
-  Pay later from the drawer or CIH; partial payments are fine.
-- **Correct a mistake.** Void the record with a reason, then enter it again. If
-  the day was already closed, the day is flagged for review and the numbers
-  refresh when you save it again.
-- **Export.** Settings and History link three CSVs: days, expenses and ledger.
+- **Save the day.** Count the notes and coins in the drawer, enter CIH1 and
+  CIH2, add the day's expenses, then save. The sales figure appears as you
+  type.
+- **Correct a day.** Open it from History or Cash, change the numbers and save
+  again. The row is updated in place and the change goes to the audit trail.
+- **Add an expense.** Type a category and the list narrows; a new name is saved
+  as a category. Remove an expense with its Remove button; the row is voided,
+  not deleted.
+- **Start the book.** Set the starting cash in hand and its date in Settings.
+  The first day is measured against it.
+- **Export.** Settings and History download the days and expenses as CSV.
 - **Lock the book.** Settings signs the device out. The PIN works on every
   device.
 

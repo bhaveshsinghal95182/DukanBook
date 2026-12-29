@@ -1,4 +1,4 @@
-export const TIME_ZONE = "Asia/Kolkata";
+const TIME_ZONE = "Asia/Kolkata";
 
 const isoFormatter = new Intl.DateTimeFormat("en-CA", {
   timeZone: TIME_ZONE,
@@ -34,12 +34,6 @@ export function addDaysISO(value: string, days: number): string {
   return shifted.toISOString().slice(0, 10);
 }
 
-export function daysBetween(from: string, to: string): number {
-  const a = Date.parse(`${from}T00:00:00Z`);
-  const b = Date.parse(`${to}T00:00:00Z`);
-  return Math.round((b - a) / 86_400_000);
-}
-
 /** "2026-11-13" → "2026-11" */
 export function monthKeyOf(value: string): string {
   return value.slice(0, 7);
@@ -59,13 +53,6 @@ export function previousMonthKey(monthKey: string): string {
   const [year, month] = monthKey.split("-").map(Number);
   const date = new Date(Date.UTC(year, month - 2, 1));
   return date.toISOString().slice(0, 7);
-}
-
-export function formatWeekday(value: string): string {
-  return new Intl.DateTimeFormat("en-IN", {
-    timeZone: TIME_ZONE,
-    weekday: "long",
-  }).format(atNoon(value));
 }
 
 export function formatDate(value: string): string {
@@ -105,23 +92,6 @@ export function formatMonth(value: string): string {
     month: "long",
     year: "numeric",
   }).format(atNoon(value));
-}
-
-export function formatMonthShort(monthKey: string): string {
-  return new Intl.DateTimeFormat("en-IN", {
-    timeZone: "UTC",
-    month: "short",
-    year: "numeric",
-  }).format(new Date(`${monthKey}-01T00:00:00Z`));
-}
-
-export function formatTime(value: string | Date): string {
-  return new Intl.DateTimeFormat("en-IN", {
-    timeZone: TIME_ZONE,
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  }).format(typeof value === "string" ? new Date(value) : value);
 }
 
 /** "13 Nov, 8:42 pm" in shop time — used by the audit trail. */

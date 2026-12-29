@@ -1,9 +1,9 @@
 import type { Paise } from "../money";
-import { assertNonNegative, assertPaise } from "./cash-calculations";
+import { assertNonNegative, assertPaise } from "./guards";
 
 /**
- * The day sheet as it is entered by hand: two drawer counts and the two
- * cash-in-hand piles.
+ * The day sheet as it is entered by hand: the closing drawer count and the
+ * two cash-in-hand piles.
  *
  * How the closing drawer is split: some of it is floating cash (the "ghost
  * cash") that carries over to the next day's opening drawer and is never
@@ -34,7 +34,7 @@ export function calculateDrawerDay(input: DrawerDayValues): DrawerDayTotals {
 export interface DaySalesValues {
   /** Today's CIH3, i.e. today's CIH1 + CIH2. */
   todayCih3Paise: Paise;
-  /** CIH3 of the previous saved day, or zero before the first day. */
+  /** CIH3 of the previous saved day, or the starting CIH before the first day. */
   previousCih3Paise: Paise;
   /** Everything spent on this day, personal and shop together. */
   expensesPaise: Paise;

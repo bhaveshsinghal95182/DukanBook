@@ -20,8 +20,8 @@ import {
   type Paise,
 } from "@/lib/accounting";
 import type { DailyExpenseRow } from "@/lib/data/daily-expenses";
+import type { DayRecord } from "@/lib/data/days";
 import type { CategoryRow } from "@/lib/data/expenses";
-import type { ReconciliationRecord } from "@/lib/data/reconciliations";
 import { IDLE_FORM_STATE } from "@/lib/forms";
 import { formatPaise, parseRupeeInput } from "@/lib/money";
 
@@ -38,7 +38,7 @@ export function CloseForm({
   categories,
 }: {
   date: string;
-  record: ReconciliationRecord | null;
+  record: DayRecord | null;
   isToday: boolean;
   expenses: DailyExpenseRow[];
   previousCih3Paise: Paise;

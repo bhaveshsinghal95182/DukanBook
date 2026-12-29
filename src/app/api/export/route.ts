@@ -1,7 +1,6 @@
 import { getSession } from "@/lib/auth";
-import { listCashMovements } from "@/lib/data/accounts";
 import { listAllDailyExpenses } from "@/lib/data/daily-expenses";
-import { listReconciliations } from "@/lib/data/reconciliations";
+import { listAllDayRecords } from "@/lib/data/days";
 import { formatPaisePlain } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
@@ -67,44 +66,10 @@ export async function GET(request: Request): Promise<Response> {
     return csvResponse("dukanbook-expenses.csv", body);
   }
 
-  if (type === "ledger") {
-    const movements = await listCashMovements({ limit: 5000 });
-    const body = toCsv(
-      [
-        "date",
-        "type",
-        "account",
-        "direction",
-        "from",
-        "to",
-        "amount",
-        "description",
-        "reference_type",
-        "after_count",
-        "reversal_of",
-      ],
-      movements.map((movement) => [
-        movement.movementDate,
-        movement.type,
-        movement.account,
-        movement.direction,
-        movement.sourceAccount,
-        movement.destinationAccount,
-        formatPaisePlain(movement.amountPaise),
-        movement.description,
-        movement.referenceType,
-        movement.isPostClose ? "yes" : "no",
-        movement.reversalOf,
-      ]),
-    );
-    return csvResponse("dukanbook-ledger.csv", body);
-  }
-
-  const records = await listReconciliations(2000);
+  const records = await listAllDayRecords();
   const body = toCsv(
     [
       "business_date",
-      "status",
       "closing_drawer",
       "cih1",
       "cih2",
@@ -116,7 +81,6 @@ export async function GET(request: Request): Promise<Response> {
     records.map((record) => {
       return [
         record.businessDate,
-        record.status,
         formatPaisePlain(record.closingDrawerPaise),
         formatPaisePlain(record.cih1Paise),
         formatPaisePlain(record.cih2Paise),

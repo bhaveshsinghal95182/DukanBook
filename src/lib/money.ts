@@ -20,18 +20,6 @@ export function isPaise(value: number): value is Paise {
   );
 }
 
-/** Keeps digits and one decimal point, at most two decimal places. */
-export function sanitizeAmountInput(raw: string): string {
-  let value = raw.replace(/[^\d.]/g, "");
-  const dot = value.indexOf(".");
-  if (dot !== -1) {
-    value = value.slice(0, dot + 1) + value.slice(dot + 1).replace(/\./g, "");
-  }
-  const [whole, decimals] = value.split(".");
-  if (decimals === undefined) return whole;
-  return `${whole}.${decimals.slice(0, 2)}`;
-}
-
 /**
  * Parses a rupee string like "1,150", "1150.50" or "0.5" into integer paise.
  * Returns null for anything that is not a valid non-negative amount.
@@ -108,11 +96,4 @@ export function formatPaisePlain(paise: Paise): string {
   const sign = paise < 0 ? "-" : "";
   const abs = Math.abs(paise);
   return `${sign}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
-}
-
-export function makeId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
-  }
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }

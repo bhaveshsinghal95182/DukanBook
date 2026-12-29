@@ -13,10 +13,7 @@ import {
 } from "@/components/ui";
 import { requireSession } from "@/lib/auth";
 import { getDailyExpenseTotal } from "@/lib/data/daily-expenses";
-import {
-  getReconciliation,
-  listReconciliations,
-} from "@/lib/data/reconciliations";
+import { getDayRecord, listDayRecords } from "@/lib/data/days";
 import { formatDate, formatShortDate, todayISO } from "@/lib/dates";
 import { formatPaise } from "@/lib/money";
 
@@ -28,8 +25,8 @@ export default async function TodayPage() {
   const today = todayISO();
 
   const [record, recent, expensesToday] = await Promise.all([
-    getReconciliation(today),
-    listReconciliations(14),
+    getDayRecord(today),
+    listDayRecords({ limit: 14 }),
     getDailyExpenseTotal(today),
   ]);
 

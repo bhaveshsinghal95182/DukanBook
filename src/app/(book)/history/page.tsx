@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { Pagination } from "@/components/pagination";
 import {
   Card,
   Empty,
@@ -11,22 +12,45 @@ import {
   secondaryButtonClass,
 } from "@/components/ui";
 import { requireSession } from "@/lib/auth";
-import { listReconciliations } from "@/lib/data/reconciliations";
+import {
+  countDayRecords,
+  listDayRecords,
+  type DayRecord,
+} from "@/lib/data/days";
 import { formatMonth, formatShortDate } from "@/lib/dates";
 import { formatPaise } from "@/lib/money";
+import {
+  offsetFor,
+  pageCountFor,
+  pageFromParam,
+  pageHref,
+} from "@/lib/pagination";
 
 export const metadata: Metadata = { title: "History" };
+
+const PAGE_SIZE = 40;
 
 type MonthGroup = {
   key: string;
   label: string;
-  records: Awaited<ReturnType<typeof listReconciliations>>;
+  records: DayRecord[];
 };
 
-export default async function HistoryPage() {
+type PageProps = {
+  searchParams: Promise<{ page?: string }>;
+};
+
+export default async function HistoryPage({ searchParams }: PageProps) {
   await requireSession();
 
-  const records = await listReconciliations(400);
+  const { page: pageParam } = await searchParams;
+  const total = await countDayRecords();
+  const page = pageFromParam(pageParam, total, PAGE_SIZE);
+  const pageCount = pageCountFor(total, PAGE_SIZE);
+  const records = await listDayRecords({
+    limit: PAGE_SIZE,
+    offset: offsetFor(page, PAGE_SIZE),
+  });
 
   const groups: MonthGroup[] = [];
   for (const record of records) {
@@ -56,7 +80,7 @@ export default async function HistoryPage() {
         }
       />
 
-      {records.length === 0 ? (
+      {total === 0 ? (
         <div className="mt-8">
           <Empty
             title="No days saved yet"
@@ -68,46 +92,56 @@ export default async function HistoryPage() {
           </Empty>
         </div>
       ) : (
-        groups.map((group) => (
-          <section key={group.key} className="mt-8">
-            <div className="border-b border-ink/15 pb-2">
-              <div className="flex items-baseline justify-between gap-3">
-                <h2 className="font-display text-lg">{group.label}</h2>
-                <span className="text-[11px] tabular-nums text-muted">
-                  {group.records.length}{" "}
-                  {group.records.length === 1 ? "day" : "days"}
-                </span>
+        <>
+          {groups.map((group) => (
+            <section key={group.key} className="mt-8">
+              <div className="border-b border-ink/15 pb-2">
+                <div className="flex items-baseline justify-between gap-3">
+                  <h2 className="font-display text-lg">{group.label}</h2>
+                  <span className="text-[11px] tabular-nums text-muted">
+                    {group.records.length}{" "}
+                    {group.records.length === 1 ? "day" : "days"}
+                  </span>
+                </div>
               </div>
-            </div>
 
-            <div className="flex justify-between px-2 pb-1 pt-2 text-[10px] uppercase tracking-[0.12em] text-muted/60">
-              <span>Day</span>
-              <span>Sales</span>
-            </div>
+              <div className="flex justify-between px-2 pb-1 pt-2 text-[10px] uppercase tracking-[0.12em] text-muted/60">
+                <span>Day</span>
+                <span>Sales</span>
+              </div>
 
-            <div>
-              {group.records.map((record) => (
-                <RowLink
-                  key={record.id}
-                  href={`/close/${record.businessDate}`}
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium">
-                      {formatShortDate(record.businessDate)}
+              <div>
+                {group.records.map((record) => (
+                  <RowLink
+                    key={record.id}
+                    href={`/close/${record.businessDate}`}
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">
+                        {formatShortDate(record.businessDate)}
+                      </p>
+                      <p className="mt-0.5 truncate text-xs text-muted">
+                        Closing {formatPaise(record.closingDrawerPaise)} · CIH3{" "}
+                        {formatPaise(record.cih3Paise)}
+                      </p>
+                    </div>
+                    <p className="shrink-0 text-[17px] tabular-nums">
+                      {formatPaise(record.salesPaise)}
                     </p>
-                    <p className="mt-0.5 truncate text-xs text-muted">
-                      Closing {formatPaise(record.closingDrawerPaise)} · CIH3{" "}
-                      {formatPaise(record.cih3Paise)}
-                    </p>
-                  </div>
-                  <p className="shrink-0 text-[17px] tabular-nums">
-                    {formatPaise(record.salesPaise)}
-                  </p>
-                </RowLink>
-              ))}
-            </div>
-          </section>
-        ))
+                  </RowLink>
+                ))}
+              </div>
+            </section>
+          ))}
+
+          <Pagination
+            page={page}
+            pageCount={pageCount}
+            totalLabel={`${total} ${total === 1 ? "day" : "days"}`}
+            previousHref={page > 1 ? pageHref("/history", page - 1) : null}
+            nextHref={page < pageCount ? pageHref("/history", page + 1) : null}
+          />
+        </>
       )}
 
       <Card className="mt-8">
@@ -118,9 +152,6 @@ export default async function HistoryPage() {
           </a>
           <a href="/api/export?type=expenses" className={secondaryButtonClass}>
             Expenses CSV
-          </a>
-          <a href="/api/export?type=ledger" className={secondaryButtonClass}>
-            Ledger CSV
           </a>
         </div>
       </Card>

@@ -1,5 +1,10 @@
 # DukanBook — Implementation Plan (Milestone 0)
 
+> **Superseded.** The vendor, expense and ledger modules described below were
+> removed in migration `006_prune.sql`. The app is now the day-sheet book
+> described in the README: drawer count, CIH1, CIH2 and daily expenses. This
+> document is kept as the record of the original build, not as current design.
+
 Date: 2026-11-14 · Status: approved for build
 
 ## 1. Current state (inspection results)
